@@ -30,4 +30,16 @@ public class Movie
         DurationInMinutes = durationInMinutes;
         Genre = genre;
     }
+
+    /// <summary>
+    /// Replaces every value of the movie, except its <see cref="Id"/>.
+    /// </summary>
+    public void Update(string title, string synopsis, int releaseYear, int durationInMinutes, MovieGenre genre)
+    {
+        Title = title;
+        Synopsis = synopsis;
+        ReleaseYear = releaseYear;
+        DurationInMinutes = durationInMinutes;
+        Genre = genre;
+    }
 }
