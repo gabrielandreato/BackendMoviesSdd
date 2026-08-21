@@ -5,24 +5,43 @@
 Five endpoints, all flowing through the same layers:
 
 ```
-GET    /api/movies?title=&genre=&page=&pageSize=   → MoviesController → MovieService → AppDbContext → PostgreSQL
-GET    /api/movies/{id}                            → MoviesController → MovieService → AppDbContext → PostgreSQL
-POST   /api/movies                                 → MoviesController → MovieService → AppDbContext → PostgreSQL
-PUT    /api/movies/{id}                            → MoviesController → MovieService → AppDbContext → PostgreSQL
-DELETE /api/movies/{id}                            → MoviesController → MovieService → AppDbContext → PostgreSQL
+GET    /api/movies?title=&genre=&page=&pageSize=   → MoviesController → MovieService → IAppDbContext → PostgreSQL
+GET    /api/movies/{id}                            → MoviesController → MovieService → IAppDbContext → PostgreSQL
+POST   /api/movies                                 → MoviesController → MovieService → IAppDbContext → PostgreSQL
+PUT    /api/movies/{id}                            → MoviesController → MovieService → IAppDbContext → PostgreSQL
+DELETE /api/movies/{id}                            → MoviesController → MovieService → IAppDbContext → PostgreSQL
 ```
 
 | Layer | Added in this feature |
 | --- | --- |
 | `Domain` | `Movie` entity, `MovieGenre` enum |
-| `Application` | `MovieService`, request DTOs, `MovieResponse`, `PagedResult<T>`, error types |
-| `Infra.Data` | `AppDbContext`, `MovieConfiguration`, initial migration |
+| `Application` | `IAppDbContext`, `MovieService`, request DTOs, `MovieResponse`, `PagedResult<T>`, error types |
+| `Infra.Data` | `AppDbContext` implementing `IAppDbContext`, `MovieConfiguration`, initial migration |
 | `Infra.Ioc` | Service and DbContext registration extensions |
 | `Api` | `MoviesController`, result-to-HTTP filter, exception middleware, Swagger configuration |
 | Deployment | `Dockerfile`, `docker-compose.yml`, `.env.example` |
 | Documentation | `README.md` at the repository root |
 
-No repository layer: `MovieService` queries `AppDbContext` directly (C02).
+### Layers and dependency direction
+
+```
+                 outer:  Api  ·  Infra.Ioc  ·  Infra.Data
+                                    │
+                 middle:        Application            (interfaces for everything external)
+                                    │
+                 inner:            Domain
+```
+
+```
+Api → Infra.Ioc → { Application, Infra.Data }
+Infra.Data → Application → Domain
+```
+
+- `Application` never references `Infra.Data`. Everything it needs from the infrastructure is declared there as an interface and implemented outside.
+- `Infra.Ioc` is the only project that sees both sides, binding `IAppDbContext` to `AppDbContext`.
+- `Domain` depends on nothing.
+
+No repository layer: `MovieService` queries the database through `IAppDbContext` (C02), not through repository classes.
 
 ## Data Structure
 
@@ -76,7 +95,8 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
   - `UpdateAsync(Guid, UpdateMovieRequest, CancellationToken)` → `Result<MovieResponse>`
   - `DeleteAsync(Guid, CancellationToken)` → `Result`
 - **`NotFoundError`** (`Application/Errors`): FluentResults error returned when the requested movie does not exist (C05).
-- **`AppDbContext`**: exposes `DbSet<Movie> Movies`.
+- **`IAppDbContext`** (`Application/Interfaces`): the database contract the Application layer depends on — `DbSet<Movie> Movies { get; }` and `Task<int> SaveChangesAsync(CancellationToken)`. Only what the services actually need is exposed.
+- **`AppDbContext`** (`Infra.Data`): the EF Core context, implements `IAppDbContext` and applies the mappings.
 - **`MovieConfiguration`**: `IEntityTypeConfiguration<Movie>` mapping table, lengths, and the genre column (C09).
 - **`MoviesController`**: binds the request, calls the service, returns the result.
 - **`ResultFilter`** (`Api/Middlewares`): converts a `Result` returned by an action into an HTTP response — success `200`, `NotFoundError` `404`, any other error `400`. An action may declare a different success code with `[ResultStatus(...)]`, used by the POST (`201`) and by the DELETE (`204`) (C11).
@@ -106,6 +126,8 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
 
 ## Deployment — Docker
 
+Docker packaging is the last task of the feature. Day-to-day development runs the API directly on the machine against a local PostgreSQL, so nothing before that task depends on containers.
+
 - **`src/Api/Dockerfile`** — multi-stage build: SDK image restores, builds, and publishes; a runtime-only ASP.NET image runs the published output as a non-root user.
 - **`docker-compose.yml`** at the repository root, with two services:
 
@@ -114,7 +136,7 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
 | `db` | `postgres:17-alpine` | `5433:5432` | Host port **5433** on purpose, so the container never collides with a PostgreSQL already installed locally on 5432. Data kept in a named volume; health check with `pg_isready`. |
 | `api` | built from `src/Api/Dockerfile` | `8080:8080` | `depends_on` the database being healthy; reads its configuration from environment variables only. |
 
-- The API applies pending migrations at startup when the environment is Development, so `docker compose up` produces a ready database without a manual migration step.
+- The API applies pending migrations at startup when the environment is Development, so both `dotnet run` and `docker compose up` produce a ready database without a manual migration step.
 - `.dockerignore` excludes `bin`, `obj`, `.git`, and test projects from the build context.
 
 ## Project documentation — README
@@ -128,8 +150,10 @@ A `README.md` at the repository root is a deliverable of this feature, written i
 
 ## Configuration and environment variables
 
-- No secret is written into `appsettings.json` or committed. The API reads its configuration from environment variables, which ASP.NET Core binds natively.
-- **`.env.example`** is committed with working development defaults; **`.env`** is git-ignored and is the file Docker Compose actually reads. Setting up a development environment is `cp .env.example .env` followed by `docker compose up`.
+Two ways to run the API, on purpose:
+
+- **Development on the machine** — `appsettings.Development.json` carries the connection string of the PostgreSQL the developer already runs locally on port `5432` (`Host=localhost;Port=5432;Database=moviesdb;Username=postgres;Password=postgres1234`). These are local development credentials only; nothing from a real environment is ever committed.
+- **Containerized** — the API reads its configuration from environment variables, which ASP.NET Core binds natively, and ignores `appsettings.Development.json` values that the variables override. **`.env.example`** is committed with working defaults; **`.env`** is git-ignored and is the file Docker Compose actually reads, so the setup is `cp .env.example .env` followed by `docker compose up`.
 
 | Variable | Example (development) | Used by |
 | --- | --- | --- |
@@ -145,6 +169,8 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 
 ## Technical Decisions
 
+- **`IAppDbContext` instead of the concrete context** — the interface lives in `Application`, the implementation in `Infra.Data`, and `Infra.Ioc` binds them. This keeps the dependency arrow pointing inward without reintroducing repositories: the services still query the context directly (C02).
+- **`Application` references the `Microsoft.EntityFrameworkCore` package, never the `Infra.Data` project** — `IAppDbContext` exposes `DbSet<T>` and the services use `ToListAsync`, `CountAsync` and `AsNoTracking`. Depending on the ORM abstraction is accepted; depending on the infrastructure project is not. `Domain` stays free of EF Core (C08).
 - **One genre per movie** — `Genre` is a single `MovieGenre` column (stored as `integer`, indexed). Removes the join table and the array mapping, and makes the genre filter a plain equality comparison.
 - **Title filter written as `Title.ToLower().Contains(term)`** instead of `EF.Functions.ILike` — `ILike` is PostgreSQL-only and would not translate on the SQLite in-memory database used by the Application tests, while `lower(...) LIKE '%term%'` translates on both providers.
 - **Deterministic ordering by `Title`, then `Id`** — paging is only correct with a stable sort. This is an implementation need, not the user-facing sorting excluded by the SPEC.
@@ -237,7 +263,7 @@ Integration tests live in `tests/Integration.Tests` and exercise the five endpoi
 
 ### Test database
 
-- The tests never touch PostgreSQL. A `WebApplicationFactory<Program>` replaces the registered `AppDbContext` with one pointing at an **in-memory database**, so the suite runs anywhere with no container and no connection string.
+- The tests never touch PostgreSQL. A `WebApplicationFactory<Program>` replaces the registered `AppDbContext` — and with it the `IAppDbContext` binding — with one pointing at an **in-memory database**, so the suite runs anywhere with no container and no connection string.
 - The EF Core in-memory provider is enough for now; SQLite is not required. Each factory uses its own uniquely named in-memory database, created with `EnsureCreated` and never with the migrations.
 - Every test class builds its own factory and seeds its own movies, so tests stay isolated and can run in parallel.
 - Trade-off: the in-memory provider runs the queries in memory and generates no SQL, so these tests validate the API contract and the wiring, never the SQL translation. Anything provider-specific has to be checked by running the application against the real database.

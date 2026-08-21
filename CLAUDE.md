@@ -38,9 +38,9 @@ dotnet ef database update --project src/Infra.Data --startup-project src/Api
 ```
 src/
   Api/           Presentation: controllers, middlewares (response/error handling), host startup
-  Application/   Use cases: services, workflows, request/response DTOs
+  Application/   Use cases: services, workflows, request/response DTOs, infrastructure interfaces
   Domain/        Core: entities, value objects, enums, business rules
-  Infra.Data/    EF Core: DbContext, entity mappings, migrations
+  Infra.Data/    EF Core: DbContext implementing the Application interfaces, entity mappings, migrations
   Infra.Ioc/     ServiceCollection extension classes wiring dependency injection
 tests/
   Application.Tests/   Unit tests for services and workflows
@@ -52,8 +52,10 @@ memory/                Project conventions and accumulated lessons
 
 ### Layer rules
 
-- Dependency direction: `Api → Infra.Ioc → Application → Infra.Data → Domain`. Never the reverse.
-- No repository layer: services consume `AppDbContext` directly (C02), so `Application` references `Infra.Data` on purpose.
+- Layers: `Domain` (inner) → `Application` (middle) → `Api`, `Infra.Ioc`, `Infra.Data` (outer).
+- Dependency direction: `Api → Infra.Ioc → { Application, Infra.Data }`, `Infra.Data → Application → Domain`. Never the reverse.
+- `Application` never references `Infra.Data`. Whatever it needs from infrastructure is an interface declared in `Application` — such as `IAppDbContext` — and implemented outside; `Infra.Ioc` binds the two.
+- No repository layer: services query `IAppDbContext` directly (C02).
 - `Domain` references no EF Core, no ASP.NET, no infrastructure package.
 - Business rules live in the entity. A rule found in a service is an architectural violation.
 - Services return `Result` / `Result<T>`; only `Api` middleware maps a result to an HTTP status code.
