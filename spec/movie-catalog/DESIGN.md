@@ -16,7 +16,7 @@ DELETE /api/movies/{id}                            → MoviesController → Movi
 | --- | --- |
 | `Domain` | `Movie` entity, `MovieGenre` enum |
 | `Application` | `IAppDbContext`, `MovieService`, request DTOs, `MovieResponse`, `PagedResult<T>`, error types |
-| `Infra.Data` | `AppDbContext` implementing `IAppDbContext`, `MovieConfiguration`, initial migration |
+| `Infra.Data` | `AppDbContext` implementing `IAppDbContext`, `MovieConfiguration`, initial migration, `MigrationHostedService` |
 | `Infra.Ioc` | Service and DbContext registration extensions |
 | `Api` | `MoviesController`, result-to-HTTP filter, exception middleware, Swagger configuration |
 | Deployment | `Dockerfile`, `docker-compose.yml`, `.env.example` |
@@ -99,6 +99,7 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
 - **Request validators** (`Application/Validators`): one FluentValidation `AbstractValidator<T>` per request DTO, holding every rule the request must satisfy.
 - **`IAppDbContext`** (`Application/Interfaces`): the database contract the Application layer depends on — `DbSet<Movie> Movies { get; }` and `Task<int> SaveChangesAsync(CancellationToken)`. Only what the services actually need is exposed.
 - **`AppDbContext`** (`Infra.Data`): the EF Core context, implements `IAppDbContext` and applies the mappings.
+- **`MigrationHostedService`** (`Infra.Data`): an `IHostedService` that applies every pending migration when the host starts, only in the Development environment. Registered by `AddInfraData`, so `Program.cs` never references `Infra.Data` or EF Core directly.
 - **`MovieConfiguration`**: `IEntityTypeConfiguration<Movie>` mapping table, lengths, and the genre column (C09).
 - **`MoviesController`**: binds the request, calls the service, returns the result.
 - **`ResultFilter`** (`Api/Middlewares`): converts a `Result` returned by an action into an HTTP response — success `200`, `NotFoundError` `404`, any other error `400`. An action may declare a different success code with `[ResultStatus(...)]`, used by the POST (`201`) and by the DELETE (`204`) (C11).
@@ -138,7 +139,7 @@ Docker packaging is the last task of the feature. Day-to-day development runs th
 | `db` | `postgres:17-alpine` | `5433:5432` | Host port **5433** on purpose, so the container never collides with a PostgreSQL already installed locally on 5432. Data kept in a named volume; health check with `pg_isready`. |
 | `api` | built from `src/Api/Dockerfile` | `8080:8080` | `depends_on` the database being healthy; reads its configuration from environment variables only. |
 
-- The API applies pending migrations at startup when the environment is Development, so both `dotnet run` and `docker compose up` produce a ready database without a manual migration step.
+- The API applies pending migrations at startup when the environment is Development, through `MigrationHostedService`, so both `dotnet run` and `docker compose up` produce a ready database without a manual migration step.
 - `.dockerignore` excludes `bin`, `obj`, `.git`, and test projects from the build context.
 
 ## Project documentation — README
@@ -171,6 +172,7 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 
 ## Technical Decisions
 
+- **Migrations applied by an `IHostedService`, not inline in `Program.cs`** — `MigrationHostedService` (`Infra.Data`) resolves `AppDbContext` from a scope and calls `MigrateAsync` in `StartAsync`, gated by an injected `IHostEnvironment` so it only acts in Development. It is registered unconditionally by `AddInfraData`, so `Program.cs` stays free of `Infra.Data` and EF Core references (a decision already made in T3), and the "Development only" policy lives next to the code it guards instead of in a pipeline `if`. The gate is required, not optional: the EF Core in-memory provider the Integration and Application tests run on does not support `Database.Migrate()`, and running it unconditionally would also migrate production and any other unwanted environment.
 - **`IAppDbContext` instead of the concrete context** — the interface lives in `Application`, the implementation in `Infra.Data`, and `Infra.Ioc` binds them. This keeps the dependency arrow pointing inward without reintroducing repositories: the services still query the context directly (C02).
 - **`Application` references the `Microsoft.EntityFrameworkCore` package, never the `Infra.Data` project** — `IAppDbContext` exposes `DbSet<T>` and the services use `ToListAsync`, `CountAsync` and `AsNoTracking`. Depending on the ORM abstraction is accepted; depending on the infrastructure project is not. `Domain` stays free of EF Core (C08).
 - **One genre per movie** — `Genre` is a single `MovieGenre` column (stored as `integer`, indexed). Removes the join table and the array mapping, and makes the genre filter a plain equality comparison.

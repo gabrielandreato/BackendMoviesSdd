@@ -38,7 +38,7 @@ Order follows the walking skeleton: the solution is created, the database become
 - Initial migration creating the `Movies` table, with the genre stored as `integer` and indexed.
 - `src/Api/appsettings.Development.json` with the connection string of the PostgreSQL already running locally in Docker:
   `Host=localhost;Port=5432;Database=moviesdb;Username=postgres;Password=postgres1234`.
-- Pending migrations applied at startup when the environment is Development, so `dotnet run` is enough to get a usable database.
+- `Infra.Data/MigrationHostedService.cs`, an `IHostedService` that applies pending migrations at startup when the environment is Development, so `dotnet run` is enough to get a usable database.
 
 **Validation — Tests:**
 - [x] Test file `MovieTests` created in `tests/Domain.Tests/Entities`, using the built-in xUnit `Assert`.
@@ -66,7 +66,7 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - `Api/Middlewares/ResultFilter.cs` mapping a `Result` to `200`, `NotFoundError` to `404` and any other error to `400`, plus the `ResultStatusAttribute` that overrides the success code.
 - `Api/Middlewares/ExceptionHandlingMiddleware.cs` turning unexpected exceptions into `500`.
 - `Api/Controllers/MoviesController.cs` created with the route `api/movies` and no action yet.
-- `Infra.Ioc/DependencyInjectionExtensions.cs` with `AddApplication()` and `AddInfraData(IConfiguration)`, registering `AppDbContext` and binding `IAppDbContext` to it, called from `Program.cs`.
+- `Infra.Ioc/DependencyInjectionExtensions.cs` with `AddApplication()` and `AddInfraData(IConfiguration)`, registering `AppDbContext`, binding `IAppDbContext` to it, and registering `MigrationHostedService`, called from `Program.cs`.
 - Swagger generation and UI, served at `/swagger` and set as the Development root page, with `MovieGenre` published as a string enum.
 
 **Validation — Behavior:**
@@ -90,15 +90,15 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - Integration test fixture: `WebApplicationFactory<Program>` replacing `AppDbContext` with a uniquely named EF Core in-memory database, created with `EnsureCreated` and seeded per test class.
 
 **Validation — Tests:**
-- [ ] Test file `MovieServiceTests` created in `tests/Application.Tests/Services`, running against `TestApplicationDbContext`, a real `DbContext` implementing `IAppDbContext` over the EF Core in-memory provider.
-- [ ] Scenario: existing movie → the response carries every field, including the genre.
-- [ ] Scenario: unknown identifier → the result fails with `NotFoundError` and nothing is thrown.
-- [ ] `MovieService.GetByIdAsync` coverage ≥ 85%.
+- [x] Test file `MovieServiceTests` created in `tests/Application.Tests/Services`, running against `TestApplicationDbContext`, a real `DbContext` implementing `IAppDbContext` over the EF Core in-memory provider.
+- [x] Scenario: existing movie → the response carries every field, including the genre.
+- [x] Scenario: unknown identifier → the result fails with `NotFoundError` and nothing is thrown.
+- [x] `MovieService.GetByIdAsync` coverage ≥ 85%.
 
 **Validation — Behavior:**
-- [ ] Integration test: existing movie → `200` with the full `MovieResponse`.
-- [ ] Integration test: unknown identifier → `404`.
-- [ ] The endpoint appears in Swagger with both status codes.
+- [x] Integration test: existing movie → `200` with the full `MovieResponse`.
+- [x] Integration test: unknown identifier → `404`.
+- [x] The endpoint appears in Swagger with both status codes.
 
 ---
 
