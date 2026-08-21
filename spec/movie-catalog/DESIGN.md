@@ -56,28 +56,28 @@ No repository layer: `MovieService` queries the database through `IAppDbContext`
 | `DurationInMinutes` | `int` | Greater than zero |
 | `Genre` | `MovieGenre` | Exactly one genre per movie |
 
-The entity exposes an `Update(title, synopsis, releaseYear, durationInMinutes, genre)` method that re-applies the same invariants; invariants live in the entity, never in the service (C07).
+The entity exposes an `Update(title, synopsis, releaseYear, durationInMinutes, genre)` method that replaces the values. It carries no validation: every write path is validated in the Application layer before it reaches the entity.
 
 **`Domain/Enums/MovieGenre.cs`** — `Action, Adventure, Animation, Comedy, Crime, Documentary, Drama, Family, Fantasy, Horror, Mystery, Romance, ScienceFiction, Thriller, War, Western`.
 
 **`Application/Requests/SearchMoviesRequest.cs`** (C04)
 
-| Field | Type | Annotations |
+| Field | Type | Rule in `SearchMoviesRequestValidator` |
 | --- | --- | --- |
-| `Title` | `string?` | `[MaxLength(200)]` |
-| `Genre` | `MovieGenre?` | `[EnumDataType(typeof(MovieGenre))]` |
-| `Page` | `int` | `[Range(1, int.MaxValue)]`, default `1` |
-| `PageSize` | `int` | `[Range(1, 50)]`, default `10` |
+| `Title` | `string?` | optional, at most 200 characters |
+| `Genre` | `MovieGenre?` | optional, must be a defined `MovieGenre` |
+| `Page` | `int` | at least `1`, default `1` |
+| `PageSize` | `int` | between `1` and `50`, default `10` |
 
 **`Application/Requests/CreateMovieRequest.cs`** and **`Application/Requests/UpdateMovieRequest.cs`** — same shape, so the update is a full replacement of the movie data (C04):
 
-| Field | Type | Annotations |
+| Field | Type | Rule in `CreateMovieRequestValidator` / `UpdateMovieRequestValidator` |
 | --- | --- | --- |
-| `Title` | `string` | `[Required]`, `[MaxLength(200)]` |
-| `Synopsis` | `string` | `[Required]`, `[MaxLength(2000)]` |
-| `ReleaseYear` | `int` | `[Range(1888, 2100)]` |
-| `DurationInMinutes` | `int` | `[Range(1, 1000)]` |
-| `Genre` | `MovieGenre` | `[Required]`, `[EnumDataType(typeof(MovieGenre))]` |
+| `Title` | `string` | required, at most 200 characters |
+| `Synopsis` | `string` | required, at most 2000 characters |
+| `ReleaseYear` | `int` | between `1888` and `2100` |
+| `DurationInMinutes` | `int` | between `1` and `1000` |
+| `Genre` | `MovieGenre` | required, must be a defined `MovieGenre` |
 
 **`Application/Responses/PagedResult.cs`** — `PagedResult<T>` with `Items` (`IEnumerable<T>`), `Page`, `PageSize`, `TotalCount`, `TotalPages`. Generic and reusable by any future paged search.
 
@@ -95,6 +95,8 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
   - `UpdateAsync(Guid, UpdateMovieRequest, CancellationToken)` → `Result<MovieResponse>`
   - `DeleteAsync(Guid, CancellationToken)` → `Result`
 - **`NotFoundError`** (`Application/Errors`): FluentResults error returned when the requested movie does not exist (C05).
+- **`ValidationError`** (`Application/Errors`): FluentResults error carrying the failures reported by a validator.
+- **Request validators** (`Application/Validators`): one FluentValidation `AbstractValidator<T>` per request DTO, holding every rule the request must satisfy.
 - **`IAppDbContext`** (`Application/Interfaces`): the database contract the Application layer depends on — `DbSet<Movie> Movies { get; }` and `Task<int> SaveChangesAsync(CancellationToken)`. Only what the services actually need is exposed.
 - **`AppDbContext`** (`Infra.Data`): the EF Core context, implements `IAppDbContext` and applies the mappings.
 - **`MovieConfiguration`**: `IEntityTypeConfiguration<Movie>` mapping table, lengths, and the genre column (C09).
@@ -115,7 +117,7 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
 
 ## Dependencies
 
-`Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore.Design`, `FluentResults`, `Swashbuckle.AspNetCore`, `xunit`, `Moq`, `Microsoft.EntityFrameworkCore.InMemory` (Application and Integration test database), `Microsoft.AspNetCore.Mvc.Testing` (integration tests).
+`Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore.Design`, `FluentResults`, `FluentValidation`, `Swashbuckle.AspNetCore`, `xunit`, `Moq`, `Microsoft.EntityFrameworkCore.InMemory` (Application and Integration test database), `Microsoft.AspNetCore.Mvc.Testing` (integration tests).
 
 ## API documentation — Swagger
 
@@ -177,8 +179,8 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 - **Two queries per search** — one `CountAsync` for `TotalCount`, one `ToListAsync` for the page.
 - **Projection with `Select` before materializing, with `AsNoTracking` on reads** — only the response fields leave the database and nothing is tracked; the update path loads the tracked entity because it must be changed.
 - **Empty and blank criteria are ignored** — a null, empty, or whitespace-only title applies no filter, which satisfies "no criterion informed returns the whole catalog, paged".
-- **Validation happens in the request DTOs** — the annotations cover every entity invariant, so invalid input becomes `400` at model binding and never reaches the entity guards (C04, C05).
-- **The entity still guards its invariants**, throwing `ArgumentException` when constructed or updated with invalid data. This is defense in depth for non-HTTP callers such as tests and migrations, not the validation path of the API.
+- **Validation happens in the Application layer with FluentValidation** — one validator per request DTO in `Application/Validators`. The service validates before acting and returns `Result.Fail(new ValidationError(...))` when it fails, which the `Api` filter maps to `400` (C03, C05).
+- **The entity carries no validation** — `Movie` assigns what it is given. Guarding the same rules in the entity and in the validator duplicated code without adding protection, since every write path goes through a validated request. The database keeps the last-resort constraints (`not null`, `varchar(200)`, `varchar(2000)`).
 - **Not found returns `Result.Fail(new NotFoundError(id))`** — no exception for an expected failure (C05).
 - **`DELETE` removes the record permanently** — a hard delete, since no requirement asks for recovering or listing removed movies; a soft delete would change every read query.
 - **`PUT` is a full replacement** — the update request carries every field, so there is no partial-update ambiguity; a `PATCH` would be a separate decision.
@@ -191,16 +193,19 @@ Unit tests live in `tests/Domain.Tests/Entities/MovieTests.cs` and `tests/Applic
 
 1. Creating a movie with valid data
    - What it tests: the entity is created, receives a non-empty `Id`, and keeps every informed value, including the genre.
-2. Creating a movie without a title
-   - What it tests: an empty or blank title is rejected.
-3. Creating a movie with a title longer than 200 characters
-   - What it tests: the maximum length invariant.
-4. Creating a movie with an out-of-range release year or a non-positive duration
-   - What it tests: the numeric invariants of the entity.
-5. Updating a movie with valid data
+2. Updating a movie
    - What it tests: every field is replaced by the new values while the `Id` stays the same.
-6. Updating a movie with invalid data
-   - What it tests: the update applies the same invariants as creation and leaves the entity unchanged when rejected.
+
+### Tests for the request validators
+
+1. A valid request passes
+   - What it tests: no failure is reported when every field respects its rule.
+2. Missing or oversized title, missing or oversized synopsis
+   - What it tests: each text rule reports a failure naming its own field.
+3. Release year or duration out of range
+   - What it tests: the numeric rules reject the value.
+4. Genre outside the enum
+   - What it tests: an undefined genre is reported as invalid.
 
 ### Tests for `MovieService.GetAsync`
 

@@ -11,19 +11,19 @@ The Implementor agent must follow these constraints non-negotiably when touching
 - **Zero Infrastructure:** the Domain must know absolutely nothing about databases, web frameworks, ORMs, or external APIs.
 - It is strictly forbidden to reference infrastructure or presentation namespaces, or persistence libraries (such as Entity Framework Core), from this project. `Domain.csproj` must have no `ProjectReference` and no package other than the base framework.
 
-## 2. Entity Modeling (Fighting the Anemic Model)
-- **Logic in the Entities:** business logic, calculations, and state validations must live inside the Entities (`Movie`, `Actor`, etc.), never leak into Application services. Application services orchestrate use cases; they must not assign entity properties directly (e.g. `movie.Title = request.Title` or `movie.Actors.Add(actor)` outside the entity are forbidden).
-- **Invariant Protection:** entities are solely responsible for protecting their own invariants (e.g. a `Movie` must always have a non-empty `Title` and a valid `Genre`).
-- **Safe Creation:** the parameterless constructor is reserved for the ORM and must be `private`. Public entity construction must go through an explicit constructor or *Static Factory Method* (e.g. `public static Movie Create(string title, MovieGenre genre)`) that validates its arguments before returning the instance, so an entity can never exist in an invalid state.
-- **State Changes:** property setters must be `private` (or `init` for values set only at creation time). Any state change must go through descriptive domain methods (e.g. `Rename`, `AddActor`, `RemoveActor`) that validate the business rules before applying the change.
+## 2. Entity Modeling
+- **Rules and behavior in the Entities:** business rules, invariants and calculations must live inside the Entities (`Movie`, `Actor`, etc.), never leak into Application services. Application services orchestrate use cases; they must not assign entity properties directly (e.g. `movie.Title = request.Title` or `movie.Actors.Add(actor)` outside the entity are forbidden).
+- **No input-shape validation in the Domain:** checking that text is present, that a length fits, or that a number sits in a range is not a business rule — it lives in the Application validators (FluentValidation), so the same rule is never written twice and the entity stays concise. A rule that expresses what the business means still belongs here, and the entity may reject a state that breaks it.
+- **Creation:** the parameterless constructor is reserved for the ORM and must be `private`. Public construction goes through an explicit constructor that assigns the values.
+- **State Changes:** property setters must be `private` (or `init` for values set only at creation time). Any state change must go through descriptive domain methods (e.g. `Rename`, `AddActor`, `RemoveActor`) rather than public setters.
 
 ## 3. Aggregates and References
 - Keep aggregates small: an Aggregate Root plus the minimal cluster of objects it must own consistently (e.g. `Movie` owning its `Actors` collection).
 - Reference other Aggregate Roots only by their `Id`, never through direct object graphs that cross aggregate boundaries.
 
 ## 4. Value Objects
-- Concepts that measure, quantify, or describe something (e.g. a runtime duration, a rating score) must be modeled as strictly immutable Value Objects, not as primitive fields scattered across entities.
-- Value Objects must implement structural equality (override `Equals`/`GetHashCode` or inherit from a shared `ValueObject` base) so comparisons are by value, never by reference.
+- Value Objects are not required in this project. A simple bounded scalar — a duration in minutes, a release year, a rating score — stays a primitive property on the entity, with its rule guarded by the entity's own validation.
+- Promoting a concept to an immutable Value Object with structural equality is allowed when it carries its own behavior or more than one field, but it is a deliberate decision recorded in the feature's DESIGN, never the default.
 
 ## 5. Identity and Tests
 - Every entity is identified by a `Guid` assigned at creation, never by a database-generated sequence.

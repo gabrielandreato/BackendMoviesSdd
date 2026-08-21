@@ -12,7 +12,7 @@ Order follows the walking skeleton: the solution is created, the database become
 - Solution `BackendMoviesSdd.sln` targeting .NET 10.
 - Projects `src/Api`, `src/Application`, `src/Domain`, `src/Infra.Data`, `src/Infra.Ioc`, `tests/Domain.Tests`, `tests/Application.Tests`, `tests/Integration.Tests`.
 - References following the dependency direction: `Api → Infra.Ioc → { Application, Infra.Data }`, `Infra.Data → Application → Domain`. `Application` must not reference `Infra.Data`.
-- Packages: `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microsoft.EntityFrameworkCore.Design` in `Infra.Data`, `Microsoft.EntityFrameworkCore` and `FluentResults` in `Application`, `Swashbuckle.AspNetCore` in `Api`, `xunit` and `Moq` in every test project, `Microsoft.EntityFrameworkCore.InMemory` in `Application.Tests` and in `Integration.Tests`, `Microsoft.AspNetCore.Mvc.Testing` in `Integration.Tests`.
+- Packages: `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microsoft.EntityFrameworkCore.Design` in `Infra.Data`, `Microsoft.EntityFrameworkCore`, `FluentResults` and `FluentValidation` in `Application`, `Swashbuckle.AspNetCore` in `Api`, `xunit` and `Moq` in every test project, `Microsoft.EntityFrameworkCore.InMemory` in `Application.Tests` and in `Integration.Tests`, `Microsoft.AspNetCore.Mvc.Testing` in `Integration.Tests`.
 - `Nullable` and `TreatWarningsAsErrors` enabled, `GenerateDocumentationFile` enabled in `Api`.
 
 **Validation — Behavior:**
@@ -32,7 +32,7 @@ Order follows the walking skeleton: the solution is created, the database become
 
 **Scope:**
 - `Domain/Enums/MovieGenre.cs` with the sixteen genres.
-- `Domain/Entities/Movie.cs` with `Id`, `Title`, `Synopsis`, `ReleaseYear`, `DurationInMinutes`, `Genre`, and the invariants guarded in the constructor.
+- `Domain/Entities/Movie.cs` with `Id`, `Title`, `Synopsis`, `ReleaseYear`, `DurationInMinutes`, `Genre`. No validation: the constructor assigns the values, and the rules live in the Application validators.
 - `Application/Interfaces/IAppDbContext.cs` exposing `DbSet<Movie> Movies` and `SaveChangesAsync(CancellationToken)`.
 - `Infra.Data/AppDbContext.cs` implementing `IAppDbContext`, and `Infra.Data/Mappings/MovieConfiguration.cs`.
 - Initial migration creating the `Movies` table, with the genre stored as `integer` and indexed.
@@ -41,18 +41,17 @@ Order follows the walking skeleton: the solution is created, the database become
 - Pending migrations applied at startup when the environment is Development, so `dotnet run` is enough to get a usable database.
 
 **Validation — Tests:**
-- [ ] Test file `MovieTests` created in `tests/Domain.Tests/Entities`, using the built-in xUnit `Assert`.
-- [ ] Scenario: valid data → the movie is created with a non-empty `Id` and keeps every informed value.
-- [ ] Scenario: empty or blank title → rejected.
-- [ ] Scenario: title longer than 200 characters → rejected.
-- [ ] Scenario: release year out of range or duration not positive → rejected.
-- [ ] `Movie` coverage ≥ 85%.
+- [x] Test file `MovieTests` created in `tests/Domain.Tests/Entities`, using the built-in xUnit `Assert`.
+- [x] Scenario: valid data → the movie is created with a non-empty `Id` and keeps every informed value.
+- [x] `Movie` coverage ≥ 85%.
+
+_The rejection scenarios moved to the request validators, delivered from T5 on._
 
 **Validation — Behavior:**
-- [ ] `dotnet ef database update` succeeds against the local PostgreSQL on port `5432`.
-- [ ] The `Movies` table exists with the expected columns after `dotnet run --project src/Api`.
-- [ ] `Domain` still references no EF Core type.
-- [ ] `IAppDbContext` lives in `Application` and is implemented by `AppDbContext` in `Infra.Data`.
+- [x] `dotnet ef database update` succeeds against the local PostgreSQL on port `5432`.
+- [x] The `Movies` table exists with the expected columns after `dotnet run --project src/Api`.
+- [x] `Domain` still references no EF Core type.
+- [x] `IAppDbContext` lives in `Application` and is implemented by `AppDbContext` in `Infra.Data`.
 
 ---
 
@@ -110,7 +109,7 @@ Order follows the walking skeleton: the solution is created, the database become
 **Depends on:** T4
 
 **Scope:**
-- `Application/Requests/SearchMoviesRequest.cs` with the annotations for `Title`, `Genre`, `Page` and `PageSize`.
+- `Application/Requests/SearchMoviesRequest.cs` and `Application/Validators/SearchMoviesRequestValidator.cs` covering `Title`, `Genre`, `Page` and `PageSize`.
 - `Application/Responses/PagedResult.cs` — generic `PagedResult<T>` exposing `Items` as `IEnumerable<T>`.
 - `MovieService.GetAsync(SearchMoviesRequest, CancellationToken)` returning `Result<PagedResult<MovieResponse>>`, filtering with `Title.ToLower().Contains(term)`, ordering by `Title` then `Id`, counting and paging in two queries.
 - The controller action, documented with `[ProducesResponseType]`.
@@ -142,7 +141,7 @@ Order follows the walking skeleton: the solution is created, the database become
 **Depends on:** T5
 
 **Scope:**
-- `Application/Requests/CreateMovieRequest.cs` with the annotations covering every entity invariant.
+- `Application/Requests/CreateMovieRequest.cs` and `Application/Validators/CreateMovieRequestValidator.cs` covering every field rule.
 - `MovieService.CreateAsync(CreateMovieRequest, CancellationToken)` returning `Result<MovieResponse>`.
 - The controller action marked with `[ResultStatus(StatusCodes.Status201Created)]` and returning the `Location` header.
 
@@ -164,14 +163,14 @@ Order follows the walking skeleton: the solution is created, the database become
 **Depends on:** T6
 
 **Scope:**
-- `Movie.Update(title, synopsis, releaseYear, durationInMinutes, genre)` applying the same invariants as creation.
-- `Application/Requests/UpdateMovieRequest.cs`.
+- `Movie.Update(title, synopsis, releaseYear, durationInMinutes, genre)` replacing the values, with no validation of its own.
+- `Application/Requests/UpdateMovieRequest.cs` and `Application/Validators/UpdateMovieRequestValidator.cs`.
 - `MovieService.UpdateAsync(Guid, UpdateMovieRequest, CancellationToken)` returning `Result<MovieResponse>`, loading the tracked entity.
 - The controller action, documented with its three status codes.
 
 **Validation — Tests:**
 - [ ] Scenario: `Movie.Update` with valid data → every field is replaced and the `Id` stays the same.
-- [ ] Scenario: `Movie.Update` with invalid data → rejected, and the entity is left unchanged.
+- [ ] Scenario: `UpdateMovieRequestValidator` reports a failure for each broken rule.
 - [ ] Scenario: `UpdateAsync` on an existing movie → success, the response shows the new values, and the stored movie reflects them.
 - [ ] Scenario: `UpdateAsync` on an unknown identifier → fails with `NotFoundError` and writes nothing.
 - [ ] Scenario: the movie keeps the same `Id` after a full replacement.

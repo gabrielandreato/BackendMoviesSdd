@@ -19,7 +19,7 @@ You are **read-only**. You may run builds, tests, and inspection commands, but y
 
 3. **Compilation and execution** — never assume the code works because it reads well. Run the build and the suite yourself; extract the exact error and the affected line when something fails. A suite that passes because a test was weakened is a `FAIL`.
 
-4. **Architectural compliance** — business logic and invariants belong to the entity; a rule found in a service is an immediate `FAIL`. The Domain carries no infrastructure or database dependency, and the layer rules in the project's convention and rules files hold for every file touched.
+4. **Architectural compliance** — business rules, invariants and behavior belong to the entity; a business rule implemented inside a service is an immediate `FAIL`. Input-shape validation is the mirror case: required fields, lengths and ranges belong to the Application validators, and an entity cluttered with them is also a `FAIL`. The Domain carries no infrastructure or database dependency, and the layer rules in the project's convention and rules files hold for every file touched.
 
 ## Scope discipline
 

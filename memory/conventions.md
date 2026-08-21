@@ -10,10 +10,10 @@
 | C01 | Group classes by category: `Services/MovieService.cs`, `Entities/Movie.cs`, `Requests/CreateMovieRequest.cs` | Flat project folders | Every type has a predictable location |
 | C02 | Query the database through `IAppDbContext`, declared in `Application` and implemented by `AppDbContext` in `Infra.Data` | Repository classes, or touching the concrete `AppDbContext` from `Application` | No extra indirection over EF Core, and the dependency arrow still points inward |
 | C03 | Services return `Result` / `Result<T>` (FluentResults) | `void`, raw entities, or `bool` returns from a service | One uniform success/failure contract across the app |
-| C04 | Model input as request DTOs with data annotations (`[Required]`, `[MaxLength(...)]`) | Binding a controller straight to an entity | Validation is declared at the boundary, entities stay clean |
-| C05 | `Result.Fail(...)` for expected failures in a service. Entity guards may throw `ArgumentException`, since C04 already turns invalid input into `400` before it reaches them | `throw` from a service for not-found or invalid input | Predictable responses, not exceptions |
+| C04 | Model input as plain request DTOs, with their rules in a FluentValidation `AbstractValidator<T>` under `Application/Validators` | Data annotations on DTOs, or validation logic written inside the service | Validation is declared at the boundary, entities stay clean |
+| C05 | `Result.Fail(...)` for expected failures in a service. An entity may throw when a business rule is broken | `throw` from a service for not-found or invalid input | Predictable responses, not exceptions |
 | C06 | `Guid` for every entity identifier | `int` identity columns | Ids are safe to generate client-side and to expose |
-| C07 | Put logic and invariants in the entity | Business rules inside a service | Rich domain model; the service only orchestrates |
+| C07 | Business rules and invariants live in the entity — it is the core domain | Business rules inside a service. Also: input-shape checks (required, lengths, ranges) inside the entity — those belong to the validator (C04) | Rich but concise domain model: the entity carries what the business means, not input plumbing |
 | C08 | Keep `Domain` framework-free | EF Core, ASP.NET or any infrastructure reference in `Domain` | The core stays testable and portable |
 | C09 | Map entities with `IEntityTypeConfiguration<T>`, one per entity | Data annotations on entities (they belong to request DTOs, C04) | Persistence concerns stay in `Infra.Data` |
 | C10 | Change the schema through a migration | Manual edits to the database | Schema history is reproducible |

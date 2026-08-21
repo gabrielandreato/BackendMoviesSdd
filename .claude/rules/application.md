@@ -13,9 +13,10 @@ The Implementor agent must follow these constraints non-negotiably when touching
 - No presentation types ever appear here: no `HttpContext`, no `IActionResult`, no status codes, no attributes from ASP.NET.
 
 ## 2. Orchestration, not Business Rules
-- A service loads, delegates to the entity, and persists. Calculations, validations, and state transitions belong to the Domain.
-- **Forbidden:** assigning entity properties from a service (`movie.Title = request.Title`). Call the entity's own method (`movie.Update(...)`) and let it validate.
+- A service validates the request, loads, delegates to the entity, and persists. Calculations and state transitions belong to the Domain.
+- **Forbidden:** assigning entity properties from a service (`movie.Title = request.Title`). Call the entity's own method (`movie.Update(...)`).
 - A conditional expressing a business rule inside a service is an architectural violation, not a shortcut.
+- **Input validation belongs here**, not to the Domain: one FluentValidation `AbstractValidator<T>` per request DTO in `Application/Validators`. The service validates the request before acting and returns `Result.Fail(new ValidationError(...))` when it fails.
 
 ## 3. Data Access
 - The database is reached **only** through `IAppDbContext`, declared in `Application/Interfaces` and exposing just the `DbSet<T>` properties and `SaveChangesAsync` the services actually use.
@@ -30,10 +31,10 @@ The Implementor agent must follow these constraints non-negotiably when touching
 - The layer never decides an HTTP status code. It states what happened; the `Api` translates it.
 
 ## 5. Contracts
-- Input is a request DTO in `Application/Requests`, carrying the data annotations that cover every entity invariant (`[Required]`, `[MaxLength]`, `[Range]`, `[EnumDataType]`).
+- Input is a request DTO in `Application/Requests`, plain and attribute-free; its rules live in the matching validator in `Application/Validators`.
 - Output is a response DTO in `Application/Responses`. An entity is never returned to the caller.
 - Public signatures expose `IEnumerable<T>`; `List<T>` stays a local implementation detail.
-- One public type per file, in the folder of its category — `Services/`, `Requests/`, `Responses/`, `Interfaces/`, `Errors/`.
+- One public type per file, in the folder of its category — `Services/`, `Requests/`, `Responses/`, `Validators/`, `Interfaces/`, `Errors/`.
 
 ## 6. Asynchrony
 - Every method touching the database is `async`, suffixed with `Async`, and accepts a `CancellationToken` that is passed down to every EF Core call.
