@@ -62,12 +62,14 @@ The entity exposes an `Update(title, synopsis, releaseYear, durationInMinutes, g
 
 **`Application/Requests/SearchMoviesRequest.cs`** (C04)
 
-| Field | Type | Rule in `SearchMoviesRequestValidator` |
+| Field | Type | Annotation |
 | --- | --- | --- |
-| `Title` | `string?` | optional, at most 200 characters |
-| `Genre` | `MovieGenre?` | optional, must be a defined `MovieGenre` |
-| `Page` | `int` | at least `1`, default `1` |
-| `PageSize` | `int` | between `1` and `50`, default `10` |
+| `Title` | `string?` | `[MaxLength(200)]` |
+| `Genre` | `MovieGenre?` | `[EnumDataType(typeof(MovieGenre))]` |
+| `Page` | `int` | `[Range(1, int.MaxValue)]`, default `1` |
+| `PageSize` | `int` | `[Range(1, 50)]`, default `10` |
+
+`SearchMoviesRequest` is the one exception to C04: it is bound with `[FromQuery]`, and ASP.NET Core's `[ApiController]` already validates data annotations on model-bound parameters and returns `400` automatically, before the action runs. A FluentValidation validator would duplicate that behavior for no benefit. `CreateMovieRequest` and `UpdateMovieRequest`, bound with `[FromBody]`, keep their FluentValidation validators.
 
 **`Application/Requests/CreateMovieRequest.cs`** and **`Application/Requests/UpdateMovieRequest.cs`** — same shape, so the update is a full replacement of the movie data (C04):
 
@@ -96,7 +98,7 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
   - `DeleteAsync(Guid, CancellationToken)` → `Result`
 - **`NotFoundError`** (`Application/Errors`): FluentResults error returned when the requested movie does not exist (C05).
 - **`ValidationError`** (`Application/Errors`): FluentResults error carrying the failures reported by a validator.
-- **Request validators** (`Application/Validators`): one FluentValidation `AbstractValidator<T>` per request DTO, holding every rule the request must satisfy.
+- **Request validators** (`Application/Validators`): a FluentValidation `AbstractValidator<T>` for `CreateMovieRequest` and for `UpdateMovieRequest` — the two `[FromBody]` requests. `SearchMoviesRequest` is `[FromQuery]` and uses data annotations instead, validated automatically by `[ApiController]`.
 - **`IAppDbContext`** (`Application/Interfaces`): the database contract the Application layer depends on — `DbSet<Movie> Movies { get; }` and `Task<int> SaveChangesAsync(CancellationToken)`. Only what the services actually need is exposed.
 - **`AppDbContext`** (`Infra.Data`): the EF Core context, implements `IAppDbContext` and applies the mappings.
 - **`MigrationHostedService`** (`Infra.Data`): an `IHostedService` that applies every pending migration when the host starts, only in the Development environment. Registered by `AddInfraData`, so `Program.cs` never references `Infra.Data` or EF Core directly.
@@ -181,7 +183,7 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 - **Two queries per search** — one `CountAsync` for `TotalCount`, one `ToListAsync` for the page.
 - **Projection with `Select` before materializing, with `AsNoTracking` on reads** — only the response fields leave the database and nothing is tracked; the update path loads the tracked entity because it must be changed.
 - **Empty and blank criteria are ignored** — a null, empty, or whitespace-only title applies no filter, which satisfies "no criterion informed returns the whole catalog, paged".
-- **Validation happens in the Application layer with FluentValidation** — one validator per request DTO in `Application/Validators`. The service validates before acting and returns `Result.Fail(new ValidationError(...))` when it fails, which the `Api` filter maps to `400` (C03, C05).
+- **Two validation paths, chosen by how the request is bound** — `[FromBody]` requests (`CreateMovieRequest`, `UpdateMovieRequest`) are validated by a FluentValidation validator inside the service, which returns `Result.Fail(new ValidationError(...))` on failure for the `Api` filter to map to `400` (C03, C05). `[FromQuery]` requests (`SearchMoviesRequest`) use data annotations instead, since `[ApiController]` already validates and rejects them with `400` before the action runs — adding a FluentValidation pass on top would just duplicate that check.
 - **The entity carries no validation** — `Movie` assigns what it is given. Guarding the same rules in the entity and in the validator duplicated code without adding protection, since every write path goes through a validated request. The database keeps the last-resort constraints (`not null`, `varchar(200)`, `varchar(2000)`).
 - **Not found returns `Result.Fail(new NotFoundError(id))`** — no exception for an expected failure (C05).
 - **`DELETE` removes the record permanently** — a hard delete, since no requirement asks for recovering or listing removed movies; a soft delete would change every read query.

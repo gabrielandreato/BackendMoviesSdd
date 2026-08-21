@@ -109,28 +109,28 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 **Depends on:** T4
 
 **Scope:**
-- `Application/Requests/SearchMoviesRequest.cs` and `Application/Validators/SearchMoviesRequestValidator.cs` covering `Title`, `Genre`, `Page` and `PageSize`.
+- `Application/Requests/SearchMoviesRequest.cs`, with data annotations covering `Title`, `Genre`, `Page` and `PageSize` — it is bound `[FromQuery]`, so `[ApiController]` validates it automatically; no FluentValidation validator for this one.
 - `Application/Responses/PagedResult.cs` — generic `PagedResult<T>` exposing `Items` as `IEnumerable<T>`.
 - `MovieService.GetAsync(SearchMoviesRequest, CancellationToken)` returning `Result<PagedResult<MovieResponse>>`, filtering with `Title.ToLower().Contains(term)`, ordering by `Title` then `Id`, counting and paging in two queries.
 - The controller action, documented with `[ProducesResponseType]`.
 
 **Validation — Tests:**
-- [ ] Scenario: partial title → `Glad` finds `Gladiator`.
-- [ ] Scenario: different letter case → the movie is still found.
-- [ ] Scenario: title surrounded by blank space → the text is trimmed before filtering.
-- [ ] Scenario: genre → only movies of that genre are returned.
-- [ ] Scenario: title and genre together → both filters are applied.
-- [ ] Scenario: no match → success with empty `Items` and `TotalCount` zero.
-- [ ] Scenario: no criterion informed → the whole catalog, paged.
-- [ ] Scenario: more matches than the page size → one page in `Items`, every match in `TotalCount`, `TotalPages` calculated from both.
-- [ ] Scenario: second page → the expected slice, with no overlap.
-- [ ] Scenario: page beyond the last → success with empty `Items` and the real `TotalCount`.
-- [ ] `MovieService.GetAsync` coverage ≥ 85%.
+- [x] Scenario: partial title → `Glad` finds `Gladiator`.
+- [x] Scenario: different letter case → the movie is still found.
+- [x] Scenario: title surrounded by blank space → the text is trimmed before filtering.
+- [x] Scenario: genre → only movies of that genre are returned.
+- [x] Scenario: title and genre together → both filters are applied.
+- [x] Scenario: no match → success with empty `Items` and `TotalCount` zero.
+- [x] Scenario: no criterion informed → the whole catalog, paged.
+- [x] Scenario: more matches than the page size → one page in `Items`, every match in `TotalCount`, `TotalPages` calculated from both.
+- [x] Scenario: second page → the expected slice, with no overlap.
+- [x] Scenario: page beyond the last → success with empty `Items` and the real `TotalCount`.
+- [x] `MovieService.GetAsync` coverage ≥ 85%.
 
 **Validation — Behavior:**
-- [ ] Integration test: a search → `200` with `Items`, `Page`, `PageSize`, `TotalCount` and `TotalPages`.
-- [ ] Integration test: out-of-range `pageSize` → `400`.
-- [ ] An unknown genre value in the query string returns `400`.
+- [x] Integration test: a search → `200` with `Items`, `Page`, `PageSize`, `TotalCount` and `TotalPages`.
+- [x] Integration test: out-of-range `pageSize` → `400`.
+- [x] An unknown genre value in the query string returns `400`.
 
 ---
 
@@ -146,13 +146,13 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - The controller action marked with `[ResultStatus(StatusCodes.Status201Created)]` and returning the `Location` header.
 
 **Validation — Tests:**
-- [ ] Scenario: valid data → success, the response carries a generated `Id`, and the movie is readable from the database afterwards.
-- [ ] Scenario: the created movie is returned by a later search — it was really persisted.
-- [ ] `MovieService.CreateAsync` coverage ≥ 85%.
+- [x] Scenario: valid data → success, the response carries a generated `Id`, and the movie is readable from the database afterwards.
+- [x] Scenario: the created movie is returned by a later search — it was really persisted.
+- [x] `MovieService.CreateAsync` coverage ≥ 85%.
 
 **Validation — Behavior:**
-- [ ] Integration test: valid body → `201`, `Location` header, and the created movie in the body.
-- [ ] Integration test: body without a title → `400` and nothing created.
+- [x] Integration test: valid body → `201`, `Location` header, and the created movie in the body.
+- [x] Integration test: body without a title → `400` and nothing created.
 
 ---
 
@@ -169,17 +169,17 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - The controller action, documented with its three status codes.
 
 **Validation — Tests:**
-- [ ] Scenario: `Movie.Update` with valid data → every field is replaced and the `Id` stays the same.
-- [ ] Scenario: `UpdateMovieRequestValidator` reports a failure for each broken rule.
-- [ ] Scenario: `UpdateAsync` on an existing movie → success, the response shows the new values, and the stored movie reflects them.
-- [ ] Scenario: `UpdateAsync` on an unknown identifier → fails with `NotFoundError` and writes nothing.
-- [ ] Scenario: the movie keeps the same `Id` after a full replacement.
-- [ ] `Movie.Update` and `MovieService.UpdateAsync` coverage ≥ 85%.
+- [x] Scenario: `Movie.Update` with valid data → every field is replaced and the `Id` stays the same.
+- [x] Scenario: `UpdateMovieRequestValidator` reports a failure for each broken rule.
+- [x] Scenario: `UpdateAsync` on an existing movie → success, the response shows the new values, and the stored movie reflects them.
+- [x] Scenario: `UpdateAsync` on an unknown identifier → fails with `NotFoundError` and writes nothing.
+- [x] Scenario: the movie keeps the same `Id` after a full replacement.
+- [x] `Movie.Update` and `MovieService.UpdateAsync` coverage ≥ 85%.
 
 **Validation — Behavior:**
-- [ ] Integration test: valid body → `200` with the updated values.
-- [ ] Integration test: invalid body → `400` and the stored movie unchanged.
-- [ ] Integration test: unknown identifier → `404`.
+- [x] Integration test: valid body → `200` with the updated values.
+- [x] Integration test: invalid body → `400` and the stored movie unchanged.
+- [x] Integration test: unknown identifier → `404`.
 
 ---
 
@@ -194,14 +194,14 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - The controller action marked with `[ResultStatus(StatusCodes.Status204NoContent)]`.
 
 **Validation — Tests:**
-- [ ] Scenario: existing movie → success and the movie is no longer found afterwards.
-- [ ] Scenario: unknown identifier → fails with `NotFoundError` and removes nothing.
-- [ ] Scenario: deleting one movie among several → only the requested one is removed.
-- [ ] `MovieService.DeleteAsync` coverage ≥ 85%.
+- [x] Scenario: existing movie → success and the movie is no longer found afterwards.
+- [x] Scenario: unknown identifier → fails with `NotFoundError` and removes nothing.
+- [x] Scenario: deleting one movie among several → only the requested one is removed.
+- [x] `MovieService.DeleteAsync` coverage ≥ 85%.
 
 **Validation — Behavior:**
-- [ ] Integration test: existing movie → `204` with no body, and a later `GET` on it returns `404`.
-- [ ] Integration test: unknown identifier → `404`.
+- [x] Integration test: existing movie → `204` with no body, and a later `GET` on it returns `404`.
+- [x] Integration test: unknown identifier → `404`.
 
 ---
 
@@ -219,10 +219,10 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - Inside the network the API reaches the database on port `5432`; `5433` is the host port only, chosen so the stack never collides with the PostgreSQL already running locally.
 
 **Validation — Behavior:**
-- [ ] `cp .env.example .env` followed by `docker compose up` starts both containers with no further step.
-- [ ] The API answers on `/swagger` from the container.
-- [ ] The containerized database answers on host port `5433` while the local PostgreSQL keeps answering on `5432`.
-- [ ] Stopping and starting the stack again preserves the data, and `appsettings.Development.json` is not used by the container.
+- [x] `cp .env.example .env` followed by `docker compose up` starts both containers with no further step.
+- [x] The API answers on `/swagger` from the container.
+- [x] The containerized database answers on host port `5433` while the local PostgreSQL keeps answering on `5432`.
+- [x] Stopping and starting the stack again preserves the data, and `appsettings.Development.json` is not used by the container.
 
 ---
 
@@ -239,9 +239,9 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - How to run the tests.
 
 **Validation — Behavior:**
-- [ ] Following only the README, on a machine with no previous setup, the API answers on `/swagger`.
-- [ ] Every command in the README was executed and works.
-- [ ] No credential is written in the README beyond the local development defaults.
+- [x] Following only the README, on a machine with no previous setup, the API answers on `/swagger`.
+- [x] Every command in the README was executed and works.
+- [x] No credential is written in the README beyond the local development defaults.
 
 ---
 
