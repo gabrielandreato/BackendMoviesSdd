@@ -12,15 +12,15 @@ Order follows the walking skeleton: the solution is created, the database become
 - Solution `BackendMoviesSdd.sln` targeting .NET 10.
 - Projects `src/Api`, `src/Application`, `src/Domain`, `src/Infra.Data`, `src/Infra.Ioc`, `tests/Domain.Tests`, `tests/Application.Tests`, `tests/Integration.Tests`.
 - References following the dependency direction: `Api → Infra.Ioc → { Application, Infra.Data }`, `Infra.Data → Application → Domain`. `Application` must not reference `Infra.Data`.
-- Packages: `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microsoft.EntityFrameworkCore.Design` in `Infra.Data`, `Microsoft.EntityFrameworkCore` and `FluentResults` in `Application`, `Swashbuckle.AspNetCore` in `Api`, `xunit` and `Moq` in every test project, `Microsoft.EntityFrameworkCore.Sqlite` in `Application.Tests`, `Microsoft.EntityFrameworkCore.InMemory` and `Microsoft.AspNetCore.Mvc.Testing` in `Integration.Tests`.
+- Packages: `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microsoft.EntityFrameworkCore.Design` in `Infra.Data`, `Microsoft.EntityFrameworkCore` and `FluentResults` in `Application`, `Swashbuckle.AspNetCore` in `Api`, `xunit` and `Moq` in every test project, `Microsoft.EntityFrameworkCore.InMemory` in `Application.Tests` and in `Integration.Tests`, `Microsoft.AspNetCore.Mvc.Testing` in `Integration.Tests`.
 - `Nullable` and `TreatWarningsAsErrors` enabled, `GenerateDocumentationFile` enabled in `Api`.
 
 **Validation — Behavior:**
-- [ ] `dotnet build` succeeds with no warning.
-- [ ] `dotnet test` runs and reports zero tests, with no project failing to load.
-- [ ] `Domain.csproj` references no package other than the framework.
-- [ ] `Application.csproj` has no reference to `Infra.Data`.
-- [ ] No project references another one against the dependency direction.
+- [x] `dotnet build` succeeds with no warning.
+- [x] `dotnet test` runs and reports zero tests, with no project failing to load.
+- [x] `Domain.csproj` references no package other than the framework.
+- [x] `Application.csproj` has no reference to `Infra.Data`.
+- [x] No project references another one against the dependency direction.
 
 ---
 
@@ -91,7 +91,7 @@ Order follows the walking skeleton: the solution is created, the database become
 - Integration test fixture: `WebApplicationFactory<Program>` replacing `AppDbContext` with a uniquely named EF Core in-memory database, created with `EnsureCreated` and seeded per test class.
 
 **Validation — Tests:**
-- [ ] Test file `MovieServiceTests` created in `tests/Application.Tests/Services`, running against an `IAppDbContext` backed by a SQLite in-memory database.
+- [ ] Test file `MovieServiceTests` created in `tests/Application.Tests/Services`, running against `TestApplicationDbContext`, a real `DbContext` implementing `IAppDbContext` over the EF Core in-memory provider.
 - [ ] Scenario: existing movie → the response carries every field, including the genre.
 - [ ] Scenario: unknown identifier → the result fails with `NotFoundError` and nothing is thrown.
 - [ ] `MovieService.GetByIdAsync` coverage ≥ 85%.

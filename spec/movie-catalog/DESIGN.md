@@ -115,7 +115,7 @@ Collections are always exposed as `IEnumerable<T>`; `List<T>` appears only as a 
 
 ## Dependencies
 
-`Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore.Design`, `FluentResults`, `Swashbuckle.AspNetCore`, `xunit`, `Moq`, `Microsoft.EntityFrameworkCore.Sqlite` (Application test database), `Microsoft.EntityFrameworkCore.InMemory` (Integration test database), `Microsoft.AspNetCore.Mvc.Testing` (integration tests).
+`Npgsql.EntityFrameworkCore.PostgreSQL`, `Microsoft.EntityFrameworkCore.Design`, `FluentResults`, `Swashbuckle.AspNetCore`, `xunit`, `Moq`, `Microsoft.EntityFrameworkCore.InMemory` (Application and Integration test database), `Microsoft.AspNetCore.Mvc.Testing` (integration tests).
 
 ## API documentation — Swagger
 
@@ -172,7 +172,7 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 - **`IAppDbContext` instead of the concrete context** — the interface lives in `Application`, the implementation in `Infra.Data`, and `Infra.Ioc` binds them. This keeps the dependency arrow pointing inward without reintroducing repositories: the services still query the context directly (C02).
 - **`Application` references the `Microsoft.EntityFrameworkCore` package, never the `Infra.Data` project** — `IAppDbContext` exposes `DbSet<T>` and the services use `ToListAsync`, `CountAsync` and `AsNoTracking`. Depending on the ORM abstraction is accepted; depending on the infrastructure project is not. `Domain` stays free of EF Core (C08).
 - **One genre per movie** — `Genre` is a single `MovieGenre` column (stored as `integer`, indexed). Removes the join table and the array mapping, and makes the genre filter a plain equality comparison.
-- **Title filter written as `Title.ToLower().Contains(term)`** instead of `EF.Functions.ILike` — `ILike` is PostgreSQL-only and would not translate on the SQLite in-memory database used by the Application tests, while `lower(...) LIKE '%term%'` translates on both providers.
+- **Title filter written as `Title.ToLower().Contains(term)`** instead of `EF.Functions.ILike` — `ILike` is PostgreSQL-only and would not run on the in-memory provider the tests use, while `ToLower().Contains(...)` executes in memory for the tests and translates to `lower(...) LIKE '%term%'` on PostgreSQL.
 - **Deterministic ordering by `Title`, then `Id`** — paging is only correct with a stable sort. This is an implementation need, not the user-facing sorting excluded by the SPEC.
 - **Two queries per search** — one `CountAsync` for `TotalCount`, one `ToListAsync` for the page.
 - **Projection with `Select` before materializing, with `AsNoTracking` on reads** — only the response fields leave the database and nothing is tracked; the update path loads the tracked entity because it must be changed.
@@ -185,7 +185,7 @@ The API always reaches the database on the internal port `5432`; `POSTGRES_PORT`
 
 ## Unit Tests
 
-Unit tests live in `tests/Domain.Tests/Entities/MovieTests.cs` and `tests/Application.Tests/Services/MovieServiceTests.cs`. The Application tests run against a SQLite in-memory `AppDbContext` seeded per test; the DbContext itself is never mocked. Assertions use the built-in xUnit `Assert` API only — no fluent assertion library.
+Unit tests live in `tests/Domain.Tests/Entities/MovieTests.cs` and `tests/Application.Tests/Services/MovieServiceTests.cs`. The Application tests run against `TestApplicationDbContext`, a real `DbContext` declared in the test project implementing `IAppDbContext` over the EF Core in-memory provider, with a uniquely named database per instance, seeded per test; Moq covers any other collaborator. Assertions use the built-in xUnit `Assert` API only — no fluent assertion library.
 
 ### Tests for `Movie`
 
