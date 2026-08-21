@@ -36,7 +36,6 @@ Allow a user to find movies in the catalog by title or genre and to see the full
 ## Out of Scope
 - Actors and searching by actor name — delivered in the next feature (**Actors**), which will extend this one. *(PRD R02, R06)*
 - Creating, updating, and deleting movies.
-- Populating the catalog with initial data — no seed is delivered in this feature.
 - Sorting and result ranking.
 - Frontend, screens, and result presentation.
 

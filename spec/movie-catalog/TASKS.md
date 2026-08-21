@@ -242,3 +242,21 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - [ ] Following only the README, on a machine with no previous setup, the API answers on `/swagger`.
 - [ ] Every command in the README was executed and works.
 - [ ] No credential is written in the README beyond the local development defaults.
+
+---
+
+## T11 — Seed the catalog with sample data  ← Infrastructure
+
+**Objective:** Give the catalog ten real movies out of the box, so `GET /api/movies` returns something without a manual insert.
+
+**Depends on:** T2
+
+**Scope:**
+- A `SeedMovies` migration in `src/Infra.Data/Migrations`, inserting ten fixed-id `Movies` rows via `migrationBuilder.InsertData`, with a matching `DeleteData` in `Down`.
+- No change to the entity, the mapping, or any service — this is data only.
+
+**Validation — Behavior:**
+- [x] `dotnet ef database update` applies the migration against the local PostgreSQL.
+- [x] The `Movies` table holds 10 rows after the update.
+- [x] `dotnet ef migrations remove` / the migration's `Down` deletes exactly those 10 rows and nothing else.
+- [x] The full test suite (`dotnet test`) stays green — no test assumes an empty catalog.
