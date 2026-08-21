@@ -62,6 +62,7 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 **Depends on:** T2
 
 **Scope:**
+- `Application/Errors/NotFoundError.cs` and `Application/Errors/ValidationError.cs` — the result filter cannot compile without them.
 - `Api/Middlewares/ResultFilter.cs` mapping a `Result` to `200`, `NotFoundError` to `404` and any other error to `400`, plus the `ResultStatusAttribute` that overrides the success code.
 - `Api/Middlewares/ExceptionHandlingMiddleware.cs` turning unexpected exceptions into `500`.
 - `Api/Controllers/MoviesController.cs` created with the route `api/movies` and no action yet.
@@ -69,10 +70,10 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 - Swagger generation and UI, served at `/swagger` and set as the Development root page, with `MovieGenre` published as a string enum.
 
 **Validation — Behavior:**
-- [ ] `dotnet run --project src/Api` serves `/swagger` and the page opens.
-- [ ] `GET /swagger/v1/swagger.json` returns `200`.
-- [ ] An action throwing on purpose returns `500` with no stack trace in the body.
-- [ ] The application resolves `IAppDbContext` from the container at startup and gets an `AppDbContext`.
+- [x] `dotnet run --project src/Api` serves `/swagger` and the page opens.
+- [x] `GET /swagger/v1/swagger.json` returns `200`.
+- [x] An action throwing on purpose returns `500` with no stack trace in the body.
+- [x] The application resolves `IAppDbContext` from the container at startup and gets an `AppDbContext`.
 
 ---
 
@@ -84,7 +85,6 @@ _The rejection scenarios moved to the request validators, delivered from T5 on._
 
 **Scope:**
 - `Application/Responses/MovieResponse.cs`.
-- `Application/Errors/NotFoundError.cs`.
 - `Application/Services/MovieService.cs` with `GetByIdAsync(Guid, CancellationToken)` returning `Result<MovieResponse>`.
 - The controller action, documented with `[ProducesResponseType]`.
 - Integration test fixture: `WebApplicationFactory<Program>` replacing `AppDbContext` with a uniquely named EF Core in-memory database, created with `EnsureCreated` and seeded per test class.
